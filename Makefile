@@ -66,6 +66,9 @@ diff-%:
 	@grep '^ pc  ' $(BUILD)/$*/trace-regs.txt | awk '{print "0x" substr($$2, 9)}' | grep '^0x8' > /tmp/qemu.pc
 	@diff /tmp/qemu.pc /tmp/mine.pc | head -20
 
+find-%:
+	@$(MAKE) --no-print-directory trace GUEST=guest/$*/$(shell ls guest/$* 2>/dev/null | head -1) 2>/dev/null | grep -n '^$(ADDR):' || true
+
 trace-%:
 	@$(MAKE) --no-print-directory trace GUEST=guest/$*/$(shell ls guest/$* 2>/dev/null | head -1)
 

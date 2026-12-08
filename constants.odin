@@ -130,6 +130,27 @@ TypeR :: struct {
 	rd:     u32,
 }
 
+ARITHMETIC_INS :: enum {
+	ADD,
+	SUB,
+	SLL,
+	SLT,
+	SLTU,
+	XOR,
+	SRL,
+	SRA,
+	OR,
+	AND,
+	MUL,
+	MULH,
+	MULHSU,
+	MULHU,
+	DIV,
+	DIVU,
+	REM,
+	REMU,
+	RESERVED,
+}
 
 W_INS :: enum {
 	ADDW,

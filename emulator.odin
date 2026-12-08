@@ -6,18 +6,18 @@ import "core:strings"
 
 
 OPCODE :: enum u32 {
-	LUI     = 0x37,
-	AUIPC   = 0x17,
-	ADDI    = 0x13,
-	ADDIW   = 0x1b,
-	ADD     = 0x33,
-	ADDW    = 0x3b,
-	SB      = 0x23,
-	JAL     = 0x6f,
-	JALR    = 0x67,
-	LD      = 0x3,
-	BLT     = 0x63,
-	UNKNOWN = 0x00,
+	LUI        = 0x37,
+	AUIPC      = 0x17,
+	ADDI       = 0x13,
+	ADDIW      = 0x1b,
+	ARITHMETIC = 0x33,
+	ADDW       = 0x3b,
+	SB         = 0x23,
+	JAL        = 0x6f,
+	JALR       = 0x67,
+	LD         = 0x3,
+	BLT        = 0x63,
+	UNKNOWN    = 0x00,
 }
 
 Cpu :: struct {
@@ -206,16 +206,37 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 		set_register(cpu, parsed.rd, u64(value))
 		return decoded("addiw", RegisterName[parsed.rd], RegisterName[parsed.rs1], imm)
 
-	case .ADD:
+	case .ARITHMETIC:
 		parsed := parse_type_r(ins)
-		set_register(cpu, parsed.rd, cpu.registers[parsed.rs1] + cpu.registers[parsed.rs2])
-		return decoded(
-			"add",
-			RegisterName[parsed.rd],
-			RegisterName[parsed.rs1],
-			RegisterName[parsed.rs2],
-			0,
-		)
+		switch arithmetic(parsed.funct3, parsed.funct7) {
+		case .ADD:
+			set_register(cpu, parsed.rd, cpu.registers[parsed.rs1] + cpu.registers[parsed.rs2])
+			return decoded(
+				"add",
+				RegisterName[parsed.rd],
+				RegisterName[parsed.rs1],
+				RegisterName[parsed.rs2],
+				0,
+			)
+		case .SUB:
+		case .SLL:
+		case .SLT:
+		case .SLTU:
+		case .XOR:
+		case .SRL:
+		case .SRA:
+		case .OR:
+		case .AND:
+		case .MUL:
+		case .MULH:
+		case .MULHSU:
+		case .MULHU:
+		case .DIV:
+		case .DIVU:
+		case .REM:
+		case .REMU:
+		case .RESERVED:
+		}
 
 	case .ADDW:
 		parsed := parse_type_r(ins)
@@ -445,6 +466,57 @@ parse_type_u :: proc(ins: u32) -> TypeU {
 		rd  = (ins >> TYPE_U_RD_SHIFT) & MASK_5BIT,
 		imm = (ins >> TYPE_U_IMM_SHIFT) & MASK_20BIT,
 	}
+}
+
+arithmetic :: proc(funct3, funct7: u32) -> ARITHMETIC_INS {
+	switch funct7 {
+	case 0x00:
+		switch funct3 {
+		case 0x0:
+			return .ADD
+		case 0x1:
+			return .SLL
+		case 0x2:
+			return .SLT
+		case 0x3:
+			return .SLTU
+		case 0x4:
+			return .XOR
+		case 0x5:
+			return .SRL
+		case 0x6:
+			return .OR
+		case 0x7:
+			return .AND
+		}
+	case 0x20:
+		switch funct3 {
+		case 0x0:
+			return .SUB
+		case 0x5:
+			return .SRA
+		}
+	case 0x01:
+		switch funct3 {
+		case 0x0:
+			return .MUL
+		case 0x1:
+			return .MULH
+		case 0x2:
+			return .MULHSU
+		case 0x3:
+			return .MULHU
+		case 0x4:
+			return .DIV
+		case 0x5:
+			return .DIVU
+		case 0x6:
+			return .REM
+		case 0x7:
+			return .REMU
+		}
+	}
+	return .RESERVED
 }
 
 addw :: proc(funct3, funct7: u32) -> W_INS {

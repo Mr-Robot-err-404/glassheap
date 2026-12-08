@@ -288,7 +288,7 @@ decompress_16_bit :: proc(ins: u16) -> u32 {
 			case .JALR:
 				return assemble_type_i(0, rs1, 1, .JALR, .ADDI)
 			case .ADD:
-				return assemble_type_r(rs2, rs1, rs1, .ADD, .ADD, .DEFAULT)
+				return assemble_type_r(rs2, rs1, rs1, .ARITHMETIC, .ADD, .DEFAULT)
 			}
 		case .SWSP:
 		case .SDSP:
