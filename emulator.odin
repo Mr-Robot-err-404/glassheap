@@ -70,6 +70,8 @@ main :: proc() {
 	cpu := Cpu {
 		pc = header.Entry,
 	}
+	startup_registers(&cpu)
+
 	symbols := Symbols {
 		funcs = load_sections(header, data),
 	}
@@ -229,6 +231,18 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 		case .AND:
 		case .MUL:
 		case .MULH:
+			// x[rd] = (x[rs1] s×s x[rs2]) >>s XLEN
+			// NOTE: real shenanigans here casting u64 -> i64 -> i128 to avoid zero extending.
+
+			prod := i128(i64(cpu.registers[parsed.rs1])) * i128(i64(cpu.registers[parsed.rs2]))
+			set_register(cpu, parsed.rd, u64(prod >> 64))
+			return decoded(
+				"mulh",
+				RegisterName[parsed.rd],
+				RegisterName[parsed.rs1],
+				RegisterName[parsed.rs2],
+				0,
+			)
 		case .MULHSU:
 		case .MULHU:
 		case .DIV:
@@ -567,6 +581,13 @@ read :: proc(source: []byte, offset: i32, $T: typeid) -> T {
 	end := offset + size_of(T)
 	buf := source[offset:end]
 	return (cast(^T)raw_data(buf))^
+}
+
+startup_registers :: proc(cpu: ^Cpu) {
+	// NOTE: aligns with QEMU startup state
+	cpu.registers[5] = 0x80000000 // jump target the ROM used
+	cpu.registers[11] = 0x87e00000 // device tree address
+	cpu.registers[12] = 0x1028 // ROM leftover
 }
 
 decoded :: proc {
