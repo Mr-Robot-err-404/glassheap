@@ -6,18 +6,18 @@ import "core:strings"
 
 
 OPCODE :: enum u32 {
-	LUI        = 0x37,
-	AUIPC      = 0x17,
-	ADDI       = 0x13,
-	ADDIW      = 0x1b,
-	ARITHMETIC = 0x33,
-	ADDW       = 0x3b,
-	SB         = 0x23,
-	JAL        = 0x6f,
-	JALR       = 0x67,
-	LD         = 0x3,
-	BLT        = 0x63,
-	UNKNOWN    = 0x00,
+	LUI              = 0x37,
+	AUIPC            = 0x17,
+	ADDI             = 0x13,
+	ARITHMETIC_IMM_W = 0x1b,
+	ARITHMETIC       = 0x33,
+	ADDW             = 0x3b,
+	SB               = 0x23,
+	JAL              = 0x6f,
+	JALR             = 0x67,
+	LD               = 0x3,
+	BLT              = 0x63,
+	UNKNOWN          = 0x00,
 }
 
 Cpu :: struct {
@@ -202,12 +202,26 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 			}
 		}
 
-	case .ADDIW:
+	case .ARITHMETIC_IMM_W:
 		parsed := parse_type_i(ins)
-		imm := sign_extend(parsed.imm, 12)
-		value := sign_extend(u32(cpu.registers[parsed.rs1] + u64(imm)), 32)
-		set_register(cpu, parsed.rd, u64(value))
-		return decoded("addiw", RegisterName[parsed.rd], RegisterName[parsed.rs1], imm)
+		switch arithmetic_imm_w(parsed) {
+		case .ADDIW:
+			imm := sign_extend(parsed.imm, 12)
+			value := sign_extend(u32(cpu.registers[parsed.rs1] + u64(imm)), 32)
+			set_register(cpu, parsed.rd, u64(value))
+			return decoded("addiw", RegisterName[parsed.rd], RegisterName[parsed.rs1], imm)
+
+		case .SLLIW:
+			// x[rd] = sext((x[rs1] << shamt)[31:0])
+			shamt := parsed.imm & MASK_5BIT
+			value := sign_extend(u32(cpu.registers[parsed.rs1] << shamt), 32)
+			set_register(cpu, parsed.rd, u64(value))
+			return decoded("slliw", RegisterName[parsed.rd], RegisterName[parsed.rs1], i64(shamt))
+
+		case .SRLIW:
+		case .SRAIW:
+		case .RESERVED:
+		}
 
 	case .ARITHMETIC:
 		parsed := parse_type_r(ins)
@@ -483,96 +497,9 @@ parse_type_u :: proc(ins: u32) -> TypeU {
 	}
 }
 
-arithmetic :: proc(funct3, funct7: u32) -> ARITHMETIC_INS {
-	switch funct7 {
-	case 0x00:
-		switch funct3 {
-		case 0x0:
-			return .ADD
-		case 0x1:
-			return .SLL
-		case 0x2:
-			return .SLT
-		case 0x3:
-			return .SLTU
-		case 0x4:
-			return .XOR
-		case 0x5:
-			return .SRL
-		case 0x6:
-			return .OR
-		case 0x7:
-			return .AND
-		}
-	case 0x20:
-		switch funct3 {
-		case 0x0:
-			return .SUB
-		case 0x5:
-			return .SRA
-		}
-	case 0x01:
-		switch funct3 {
-		case 0x0:
-			return .MUL
-		case 0x1:
-			return .MULH
-		case 0x2:
-			return .MULHSU
-		case 0x3:
-			return .MULHU
-		case 0x4:
-			return .DIV
-		case 0x5:
-			return .DIVU
-		case 0x6:
-			return .REM
-		case 0x7:
-			return .REMU
-		}
-	}
-	return .RESERVED
-}
-
-addw :: proc(funct3, funct7: u32) -> W_INS {
-	switch funct7 {
-	case 0x00:
-		switch funct3 {
-		case 0x0:
-			return .ADDW
-		case 0x1:
-			return .SLLW
-		case 0x5:
-			return .SRLW
-		}
-	case 0x20:
-		switch funct3 {
-		case 0x0:
-			return .SUBW
-		case 0x5:
-			return .SRAW
-		}
-	case 0x01:
-		switch funct3 {
-		case 0x0:
-			return .MULW
-		case 0x4:
-			return .DIVW
-		case 0x5:
-			return .DIVUW
-		case 0x6:
-			return .REMW
-		case 0x7:
-			return .REMUW
-		}
-	}
-	return .RESERVED
-}
-
 is_32_bit :: proc(ins: u32) -> bool {
 	return ins & 0x3 == 0x3
 }
-
 
 ensure_even :: proc(bits: u64) -> u64 {
 	return bits & ~u64(1)
