@@ -3,8 +3,9 @@ package main
 import "core:fmt"
 import "core:strings"
 
-cpu_dump :: proc(b: ^strings.Builder, registers: [32]u64) {
+cpu_dump :: proc(b: ^strings.Builder, pc: u64, registers: [32]u64) {
 	strings.write_string(b, "\n")
+	strings.write_string(b, fmt.tprintf(" pc            %016x\n", pc))
 
 	for i in 0 ..< 8 {
 		for j in 0 ..< 4 {

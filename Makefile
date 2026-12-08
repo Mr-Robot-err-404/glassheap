@@ -66,6 +66,11 @@ diff-%:
 	@grep '^ pc  ' $(BUILD)/$*/trace-regs.txt | awk '{print "0x" substr($$2, 9)}' | grep '^0x8' > /tmp/qemu.pc
 	@diff /tmp/qemu.pc /tmp/mine.pc | head -20
 
+hunt-%:
+	@$(MAKE) --no-print-directory regs-$* >/dev/null
+	@$(MAKE) --no-print-directory trace-$* 2>/dev/null > $(BUILD)/$*/trace-mine.txt || true
+	@odin run tool/hunt -- $(BUILD)/$*/trace-regs-clean.txt $(BUILD)/$*/trace-mine.txt
+
 find-%-instruction:
 	@grep '^$(ADDR):' $(BUILD)/$*/trace-regs-clean.txt | head -1
 

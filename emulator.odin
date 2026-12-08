@@ -86,6 +86,7 @@ main :: proc() {
 		ins := read(ram, i32(idx), u32)
 		seek: u64 = 4
 		snapshot := cpu.registers
+		pc := cpu.pc
 
 		if fn, ok := lookup(&symbols, cpu.pc); ok {
 			if current.name != symbols.funcs[symbols.idx].name {
@@ -111,7 +112,7 @@ main :: proc() {
 		trace(&b, decoded.registers, decoded.imm)
 		trace(&b, decoded.address)
 
-		cpu_dump(&b, snapshot)
+		cpu_dump(&b, pc, snapshot)
 		flush(&b)
 
 		if decoded.jump {
