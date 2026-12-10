@@ -17,9 +17,9 @@ case "$1" in
     ld.lld -T link.ld build/$GUEST/main-*.o build/boot.o -o build/$GUEST/glassheap.elf --defsym __tls_get_addr=0x80000000 
     rm -f "$OUT"/main-*.o ;;
 
-  run) odin run . -- "$ELF" 2>&1 >/dev/null  ;;
+  run) odin run . -- cpu "$ELF" 2>&1 >/dev/null  ;;
 
-  trace) odin run . -- "$ELF" 2>/dev/null | tee "$OUT/glassheap.txt" ;;
+  trace) odin run . -- cpu "$ELF" 2>/dev/null | tee "$OUT/glassheap.txt" ;;
 
   qemu) qemu-system-riscv64 -machine virt -nographic -bios none -kernel "$ELF" -d in_asm,cpu -accel tcg,one-insn-per-tb=on 2> "$OUT/qemu.txt";;
 

@@ -1,5 +1,6 @@
 package main
 
+import "core:fmt"
 Quadrant :: enum u16 {
 	Q0 = 0x0,
 	Q1 = 0x1,
@@ -298,6 +299,7 @@ decompress_16_bit :: proc(ins: u16) -> u32 {
 			return assemble_type_s(imm, 0x2, rs2, .SB, .SD)
 		}
 	}
+	fmt.printfln("unknown instruction: %x, opcode: 0x%x, funct3: 0x%x", ins, ins & 0x3, funct3)
 	return 0
 }
 

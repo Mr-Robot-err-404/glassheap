@@ -47,9 +47,18 @@ Symbols :: struct {
 
 
 main :: proc() {
+	switch {
+	case len(os.args) <= 1:
+		fmt.println("usage: cpu|decode")
+		os.exit(1)
+	case os.args[1] == "decode":
+		return
+	case os.args[1] != "cpu":
+		fmt.panicf("invalid command: %s", os.args[1])
+	}
 	path := "build/hi/glassheap.elf"
-	if len(os.args) > 1 {
-		path = os.args[1]
+	if len(os.args) > 2 {
+		path = os.args[2]
 	}
 	data, err := os.read_entire_file(path, context.allocator)
 	if err != nil {
@@ -510,7 +519,8 @@ ensure_even :: proc(bits: u64) -> u64 {
 read :: proc(source: []byte, offset: i32, $T: typeid) -> T {
 	end := offset + size_of(T)
 	buf := source[offset:end]
-	return (cast(^T)raw_data(buf))^
+	n := cast(^T)raw_data(buf)
+	return n^
 }
 
 startup_registers :: proc(cpu: ^Cpu) {
