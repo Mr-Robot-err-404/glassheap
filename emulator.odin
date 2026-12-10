@@ -308,10 +308,12 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 		return decoded("jal", RegisterName[parsed.rd], imm, cpu.pc, true)
 
 	case .JALR:
+		// t =pc+4; pc=(x[rs1]+sext(offset))&∼1; x[rd]=t
 		parsed := parse_type_i(ins)
 		imm := sign_extend(parsed.imm, 12)
-		set_register(cpu, parsed.rd, cpu.pc + 4)
+		t := cpu.pc + 4
 		cpu.pc = ensure_even(cpu.registers[parsed.rs1] + u64(imm))
+		set_register(cpu, parsed.rd, t)
 
 		return decoded(
 			"jalr",
