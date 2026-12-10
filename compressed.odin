@@ -306,16 +306,6 @@ lui :: proc(rd: u32) -> Q1_LUI {
 	return .LUI
 }
 
-// branch on ins[11:10]:
-// 00 → C.SRLI
-// 01 → C.SRAI
-// 10 → C.ANDI
-// 11 → register-register ops, needs further splitting
-
-// Further splitting :: ins[12] and ins[6:5]:
-// - ins[12]=0: 00→C.SUB, 01→C.XOR, 10→C.OR, 11→C.AND
-// - ins[12]=1: 00→C.SUBW, 01→C.ADDW, 10/11 reserved
-
 misc_alu :: proc(ins: u16) -> Q1_MISC_ALU {
 	// NOTE: *sighs*
 	op := (ins >> 10) & BITS_2
