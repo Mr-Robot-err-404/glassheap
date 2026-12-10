@@ -20,34 +20,34 @@ Kind :: enum {
 
 main :: proc() {
 	if len(os.args) < 3 {
-		fmt.println("usage: hunt <qemu-trace> <emulator-trace>")
+		fmt.println("usage: hunt <qemu-trace> <glassheap-trace>")
 		os.exit(1)
 	}
 	qemu_path := os.args[1]
-	emulator_path := os.args[2]
+	glassheap_path := os.args[2]
 
 	qemu := read_file(qemu_path)
-	emulator := read_file(emulator_path)
+	glassheap := read_file(glassheap_path)
 
 	qemu_history := history(&qemu)
-	emulator_history := history(&emulator)
+	glassheap_history := history(&glassheap)
 
 	for i in 0 ..< len(qemu_history) {
-		if qemu_history[i].pc == emulator_history[0].pc {
+		if qemu_history[i].pc == glassheap_history[0].pc {
 			remove_range(&qemu_history, 0, i)
 			break
 		}
 	}
-	if qemu_history[0].pc != emulator_history[0].pc {panic("initial pc values do not match")}
+	if qemu_history[0].pc != glassheap_history[0].pc {panic("initial pc values do not match")}
 
-	for i := 0; i < len(qemu_history) && i < len(emulator_history); i += 1 {
-		if qemu_history[i].pc != emulator_history[i].pc {
+	for i := 0; i < len(qemu_history) && i < len(glassheap_history); i += 1 {
+		if qemu_history[i].pc != glassheap_history[i].pc {
 			fmt.printfln("pc mismatch")
 			fmt.printfln("QEMU      :: %016x :: %-50s", qemu_history[i].pc, qemu_history[i].ins)
 			fmt.printfln(
 				"GLASSHEAP :: %016x :: %-50s",
-				emulator_history[i].pc,
-				emulator_history[i].ins,
+				glassheap_history[i].pc,
+				glassheap_history[i].ins,
 			)
 			fmt.println("\nprevious step")
 			fmt.printfln(
@@ -57,13 +57,13 @@ main :: proc() {
 			)
 			fmt.printfln(
 				"GLASSHEAP :: %016x :: %-50s",
-				emulator_history[i - 1].pc,
-				emulator_history[i - 1].ins,
+				glassheap_history[i - 1].pc,
+				glassheap_history[i - 1].ins,
 			)
 			os.exit(0)
 		}
 		for j in 0 ..< 32 {
-			if qemu_history[i].registers[j] != emulator_history[i].registers[j] {
+			if qemu_history[i].registers[j] != glassheap_history[i].registers[j] {
 				reg := fmt.printfln("register mismatch :: x%d/%s", j, RegisterName[j])
 				fmt.printfln(
 					"QEMU      :: %016x :: %-50s",
@@ -72,8 +72,8 @@ main :: proc() {
 				)
 				fmt.printfln(
 					"GLASSHEAP :: %016x :: %-50s",
-					emulator_history[i].registers[j],
-					emulator_history[i].ins,
+					glassheap_history[i].registers[j],
+					glassheap_history[i].ins,
 				)
 				fmt.println("\nprevious step:")
 				fmt.printfln(
@@ -83,12 +83,18 @@ main :: proc() {
 				)
 				fmt.printfln(
 					"GLASSHEAP :: %016x :: %-50s",
-					emulator_history[i - 1].registers[j],
-					emulator_history[i - 1].ins,
+					glassheap_history[i - 1].registers[j],
+					glassheap_history[i - 1].ins,
 				)
 				os.exit(0)
 			}
 		}
+	}
+	diff := len(qemu_history) - len(glassheap_history)
+	if diff > 1 {
+		fmt.printfln("Glassheap is %d steps shorter than QEMU", diff)
+		fmt.printfln("Next missing instruction :: %s", qemu_history[len(glassheap_history)].ins)
+		os.exit(1)
 	}
 	fmt.println("glassheap matches QEMU output")
 }
@@ -96,6 +102,9 @@ main :: proc() {
 history :: proc(input: ^string) -> [dynamic]Snapshot {
 	history := make([dynamic]Snapshot, context.allocator)
 	snap: Snapshot
+
+	seen := make(map[u64]string)
+	defer delete(seen)
 
 	for line in strings.split_lines_iterator(input) {
 		curr := strings.trim_space(line)
@@ -112,6 +121,13 @@ history :: proc(input: ^string) -> [dynamic]Snapshot {
 			pc, ok := strconv.parse_u64(fields[1], 16)
 			if !ok {panic("pc: failed to parse hex")}
 			snap.pc = pc
+
+			ins, okay := seen[pc]
+			if okay {
+				snap.ins = ins
+				continue
+			}
+			seen[pc] = snap.ins
 
 		case .REG:
 			registers, offset := parse_registers(curr)
