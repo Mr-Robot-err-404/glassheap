@@ -14,7 +14,8 @@ case "$1" in
 
     odin build guest/$GUEST/$GUEST.odin -file -target:freestanding_riscv64 -build-mode:obj -no-crt -no-entry-point -default-to-nil-allocator -out:build/$GUEST/main
 
-    ld.lld -T link.ld build/$GUEST/main-*.o build/boot.o -o build/$GUEST/glassheap.elf --defsym __tls_get_addr=0x80000000 ;;
+    ld.lld -T link.ld build/$GUEST/main-*.o build/boot.o -o build/$GUEST/glassheap.elf --defsym __tls_get_addr=0x80000000 
+    rm -f "$OUT"/main-*.o ;;
 
   run) odin run . -- "$ELF" 2>&1 >/dev/null  ;;
 
