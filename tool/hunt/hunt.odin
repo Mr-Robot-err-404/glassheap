@@ -28,6 +28,51 @@ main :: proc() {
 
 	qemu := read_file(qemu_path)
 	emulator := read_file(emulator_path)
+
+	qemu_history := history(&qemu)
+	emulator_history := history(&emulator)
+
+	for i in 0 ..< len(qemu_history) {
+		if qemu_history[i].pc == emulator_history[0].pc {
+			remove_range(&qemu_history, 0, i)
+			break
+		}
+	}
+	if qemu_history[0].pc != emulator_history[0].pc {panic("initial pc values do not match")}
+
+	for i := 0; i < len(qemu_history) && i < len(emulator_history); i += 1 {
+		if qemu_history[i].pc != emulator_history[i].pc {
+			fmt.printfln("pc mismatch")
+			fmt.printfln("QEMU      :: %s || pc :: %08x", qemu_history[i].ins, qemu_history[i].pc)
+			fmt.printfln(
+				"GLASSHEAP :: %s || pc :: %08x",
+				emulator_history[i].ins,
+				emulator_history[i].pc,
+			)
+			os.exit(0)
+		}
+		for j in 0 ..< 32 {
+			if qemu_history[i].registers[j] != emulator_history[i].registers[j] {
+				fmt.printfln("pc mismatch")
+				fmt.printfln(
+					"QEMU      :: %s -> x%d/%s :: %08x",
+					qemu_history[i].ins,
+					j,
+					RegisterName[j],
+					qemu_history[i].registers[j],
+				)
+				fmt.printfln(
+					"GLASSHEAP :: %s -> x%d/%s :: %08x",
+					emulator_history[:][i].ins,
+					j,
+					RegisterName[j],
+					emulator_history[i].registers[j],
+				)
+				os.exit(0)
+			}
+		}
+	}
+	fmt.println("glassheap matches QEMU output")
 }
 
 history :: proc(input: ^string) -> [dynamic]Snapshot {
@@ -39,6 +84,8 @@ history :: proc(input: ^string) -> [dynamic]Snapshot {
 		if len(curr) == 0 {continue}
 
 		switch kind(curr) {
+		case .NOTHING:
+			continue
 		case .INS:
 			snap.ins = curr
 
@@ -49,15 +96,35 @@ history :: proc(input: ^string) -> [dynamic]Snapshot {
 			snap.pc = pc
 
 		case .REG:
-		case .NOTHING:
+			registers, offset := parse_registers(curr)
+			for i in 0 ..< 4 {
+				snap.registers[i + offset] = registers[i]
+			}
+			if offset == 28 {
+				append(&history, snap)
+				snap = Snapshot{}
+			}
 		}
 	}
 	return history
 }
 
-parse_registers :: proc(input: string) -> [4]u64 {
+parse_registers :: proc(input: string) -> ([4]u64, int) {
 	registers: [4]u64
-	return registers
+	fields := strings.fields(input)
+	idx := strings.index_rune(fields[0], '/')
+
+	sub := fields[0][1:idx]
+	offset, ok := strconv.parse_int(sub)
+	if !ok {fmt.panicf("parse offset: %s", sub)}
+
+	for i := 1; i < len(fields); i += 2 {
+		hex, ok := strconv.parse_u64(fields[i], 16)
+		if !ok {fmt.panicf("parse register field: %s", fields[i])}
+		j := i / 2
+		registers[j] = hex
+	}
+	return registers, offset
 }
 
 kind :: proc(line: string) -> Kind {
