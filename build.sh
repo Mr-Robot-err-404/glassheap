@@ -23,6 +23,8 @@ case "$1" in
 
   qemu) qemu-system-riscv64 -machine virt -nographic -bios none -kernel "$ELF" -d in_asm,cpu -accel tcg,one-insn-per-tb=on 2> "$OUT/qemu.txt";;
 
+  qemu-fast) qemu-system-riscv64 -machine virt -nographic -bios none -kernel "$ELF" ;;
+
   hunt) odin run tool/hunt -- "$OUT/qemu.txt" "$OUT/glassheap.txt" ;;
 
   *) echo "usage: ./build.sh <build|run|trace|qemu|hunt> <guest>" ;;

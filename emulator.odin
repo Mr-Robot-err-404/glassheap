@@ -395,9 +395,9 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 		}
 
 	case .UNKNOWN:
-		return Decoded{panic = fmt.aprintf("instruction not implemented: %08x", ins)}
+		return Decoded{panic = fmt.tprintf("instruction not implemented: %08x", ins)}
 	}
-	return Decoded{panic = fmt.aprintf("instruction not implemented: %08x", ins)}
+	return Decoded{panic = fmt.tprintf("instruction not implemented: %08x", ins)}
 }
 
 set_register :: proc(cpu: ^Cpu, rd: u32, value: u64) {
