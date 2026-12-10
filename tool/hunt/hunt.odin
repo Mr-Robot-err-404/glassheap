@@ -5,7 +5,7 @@ import "core:os"
 import "core:strconv"
 import "core:strings"
 
-Step :: struct {
+Snapshot :: struct {
 	ins:       string,
 	pc:        u64,
 	registers: [32]u64,
@@ -28,88 +28,36 @@ main :: proc() {
 
 	qemu := read_file(qemu_path)
 	emulator := read_file(emulator_path)
-
-	qemu_steps := build_steps(&qemu)
-	emulator_steps := build_steps(&emulator)
-
-	if len(emulator_steps) == 0 {
-		fmt.println("no steps in", emulator_path)
-		os.exit(1)
-	}
-
-	start := 0
-	for start < len(qemu_steps) && qemu_steps[start].pc != emulator_steps[0].pc {
-		start += 1
-	}
-	q := qemu_steps[start:]
-	e := emulator_steps[:]
-
-	n := min(len(q), len(e))
-	for i in 0 ..< n {
-		if q[i].pc != e[i].pc {
-			report(i, q, e)
-			fmt.printf("  pc     qemu %016x  mine %016x\n", q[i].pc, e[i].pc)
-			os.exit(1)
-		}
-		for r in 0 ..< 32 {
-			if q[i].registers[r] != e[i].registers[r] {
-				report(i, q, e)
-				fmt.printf(
-					"  x%-5d qemu %016x  mine %016x\n",
-					r,
-					q[i].registers[r],
-					e[i].registers[r],
-				)
-				os.exit(1)
-			}
-		}
-	}
-	fmt.printf("match: %d steps (qemu %d, mine %d)\n", n, len(q), len(e))
 }
 
-report :: proc(i: int, q, e: []Step) {
-	fmt.printf("mismatch at step %d\n", i)
-	if i > 0 {
-		fmt.printf("  last ran (qemu)  %s\n", q[i - 1].ins)
-		fmt.printf("  last ran (mine)  %s\n", e[i - 1].ins)
-	}
-	fmt.printf("  now at           %s\n", e[i].ins)
-}
+history :: proc(input: ^string) -> [dynamic]Snapshot {
+	history := make([dynamic]Snapshot, context.allocator)
+	snap: Snapshot
 
-build_steps :: proc(dump: ^string) -> [dynamic]Step {
-	steps := make([dynamic]Step)
-	seen := make(map[u64]string)
-	defer delete(seen)
+	for line in strings.split_lines_iterator(input) {
+		curr := strings.trim_space(line)
+		if len(curr) == 0 {continue}
 
-	for line in strings.split_lines_iterator(dump) {
-		str := strings.trim_space(line)
-		switch kind(str) {
+		switch kind(curr) {
 		case .INS:
-			addr := strings.trim_suffix(strings.fields(str)[0], ":")
-			if pc, ok := strconv.parse_u64_of_base(addr[2:], 16); ok {
-				seen[pc] = str
-			}
+			snap.ins = curr
+
 		case .PC:
-			fields := strings.fields(str)
-			pc, _ := strconv.parse_u64_of_base(fields[1], 16)
-			append(&steps, Step{pc = pc, ins = seen[pc]})
+			fields := strings.fields(curr)
+			pc, ok := strconv.parse_u64(fields[1], 16)
+			if !ok {panic("pc: failed to parse hex")}
+			snap.pc = pc
 
 		case .REG:
-			if len(steps) == 0 {continue}
-			step := &steps[len(steps) - 1]
-			fields := strings.fields(str)
-
-			for j := 0; j + 1 < len(fields); j += 2 {
-				name := fields[j]
-				slash := strings.index_byte(name, '/')
-				idx, _ := strconv.parse_int(name[1:slash])
-				value, _ := strconv.parse_u64_of_base(fields[j + 1], 16)
-				step.registers[idx] = value
-			}
 		case .NOTHING:
 		}
 	}
-	return steps
+	return history
+}
+
+parse_registers :: proc(input: string) -> [4]u64 {
+	registers: [4]u64
+	return registers
 }
 
 kind :: proc(line: string) -> Kind {
