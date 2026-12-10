@@ -43,11 +43,22 @@ main :: proc() {
 	for i := 0; i < len(qemu_history) && i < len(emulator_history); i += 1 {
 		if qemu_history[i].pc != emulator_history[i].pc {
 			fmt.printfln("pc mismatch")
-			fmt.printfln("QEMU      :: %-50s -> %016x", qemu_history[i].ins, qemu_history[i].pc)
+			fmt.printfln("QEMU      :: %016x :: %-50s", qemu_history[i].pc, qemu_history[i].ins)
 			fmt.printfln(
-				"GLASSHEAP :: %-50s -> %016x",
-				emulator_history[i].ins,
+				"GLASSHEAP :: %016x :: %-50s",
 				emulator_history[i].pc,
+				emulator_history[i].ins,
+			)
+			fmt.println("\nprevious step")
+			fmt.printfln(
+				"QEMU      :: %016x :: %-50s",
+				qemu_history[i - 1].pc,
+				qemu_history[i - 1].ins,
+			)
+			fmt.printfln(
+				"GLASSHEAP :: %016x :: %-50s",
+				emulator_history[i - 1].pc,
+				emulator_history[i - 1].ins,
 			)
 			os.exit(0)
 		}
@@ -55,14 +66,25 @@ main :: proc() {
 			if qemu_history[i].registers[j] != emulator_history[i].registers[j] {
 				reg := fmt.printfln("register mismatch :: x%d/%s", j, RegisterName[j])
 				fmt.printfln(
-					"QEMU      :: %-50s -> %016x",
-					qemu_history[i].ins,
+					"QEMU      :: %016x :: %-50s",
 					qemu_history[i].registers[j],
+					qemu_history[i].ins,
 				)
 				fmt.printfln(
-					"GLASSHEAP :: %-50s -> %016x",
-					emulator_history[i].ins,
+					"GLASSHEAP :: %016x :: %-50s",
 					emulator_history[i].registers[j],
+					emulator_history[i].ins,
+				)
+				fmt.println("\nprevious step:")
+				fmt.printfln(
+					"QEMU      :: %016x :: %-50s",
+					qemu_history[i - 1].registers[j],
+					qemu_history[i - 1].ins,
+				)
+				fmt.printfln(
+					"GLASSHEAP :: %016x :: %-50s",
+					emulator_history[i - 1].registers[j],
+					emulator_history[i - 1].ins,
 				)
 				os.exit(0)
 			}
