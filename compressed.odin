@@ -285,6 +285,8 @@ decompress_16_bit :: proc(ins: u16) -> u32 {
 			case .JR:
 				return assemble_type_i(0, rs1, 0, .JALR, .ADDI)
 			case .MV:
+				return assemble_type_r(rs2, 0, rs1, .ARITHMETIC, .ADD, .DEFAULT)
+
 			case .EBREAK:
 			case .JALR:
 				return assemble_type_i(0, rs1, 1, .JALR, .ADDI)
