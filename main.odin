@@ -16,10 +16,12 @@ main :: proc() {
 		fmt.panicf("invalid command: %s", os.args[1])
 	}
 	path := "build/hi/glassheap.elf"
+
 	if len(os.args) > 2 {
 		path = os.args[2]
 	}
 	data, err := os.read_entire_file(path, context.allocator)
+
 	if err != nil {
 		fmt.panicf("failed to read elf %s: %w", path, err)
 	}
@@ -31,8 +33,8 @@ main :: proc() {
 
 	cpu: emu.Cpu
 	symbols: emu.Symbols
-	emu.init(&cpu, &symbols, header, data)
 
+	emu.init(&cpu, &symbols, header, data)
 	current, _ := emu.lookup(&symbols, emu.RAM_OFFSET)
 
 	b := strings.Builder{}
@@ -40,50 +42,35 @@ main :: proc() {
 	defer strings.builder_destroy(&b)
 
 	for {
-		idx := cpu.pc - emu.RAM_OFFSET
-		ins := emu.read(ram, i32(idx), u32)
-		seek: u64 = 4
-		snapshot := cpu.registers
-		pc := cpu.pc
+		state := emu.step(&cpu, &symbols, ram)
 
-		if fn, ok := emu.lookup(&symbols, cpu.pc); ok {
-			if current.name != symbols.funcs[symbols.idx].name {
-				current = symbols.funcs[symbols.idx]
-				trace_symbol(&b, current.name)
+		if state.symbol.name != current.name {
+			trace_symbol(&b, state.symbol.name)
+			current = state.symbol
+		}
+		if state.err != nil {
+			flush(&b)
+			switch e in state.err {
+			case emu.Unimplemented:
+				fmt.panicf(
+					"instruction not implemented: %08x, opcode: %08x, pc: %16x",
+					e.ins,
+					e.opcode,
+					e.pc,
+				)
 			}
 		}
-		if !is_32_bit(ins) {
-			trace(&b, cpu.pc, u16(ins))
-			ins = emu.decompress_16_bit(u16(ins))
-			seek = 2
-		} else {
-			trace(&b, cpu.pc, ins)
-		}
-		decoded := emu.decode_32_bit(ins, &cpu, ram)
+		trace(&b, state.pc, state.trace)
+		trace(&b, state.decoded.mnemonic)
+		trace(&b, state.decoded.registers, state.decoded.imm)
+		trace(&b, state.decoded.address)
 
-		if len(decoded.panic) > 0 {
-			flush(&b)
-			fmt.println(decoded.panic)
-			panic("nope")
-		}
-		trace(&b, decoded.mnemonic)
-		trace(&b, decoded.registers, decoded.imm)
-		trace(&b, decoded.address)
-
-		cpu_dump(&b, pc, snapshot)
+		cpu_dump(&b, state.pc, state.snapshot)
 		flush(&b)
 
-		if decoded.jump {
-			continue
-		}
-		if decoded.syscon {
+		if state.decoded.action == emu.Action.SYSCON {
 			fmt.println("received syscon")
 			os.exit(0)
 		}
-		cpu.pc += seek
 	}
-}
-
-is_32_bit :: proc(ins: u32) -> bool {
-	return ins & 0x3 == 0x3
 }

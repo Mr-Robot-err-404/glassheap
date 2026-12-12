@@ -17,6 +17,23 @@ OPCODE :: enum u32 {
 	UNKNOWN          = 0x00,
 }
 
+Action :: enum {
+	SEEK,
+	JUMP,
+	SYSCON,
+	ERROR,
+}
+
+Error :: union {
+	Unimplemented,
+}
+
+Unimplemented :: struct {
+	pc:     u64,
+	ins:    u32,
+	opcode: u32,
+}
+
 Cpu :: struct {
 	registers: [32]u64,
 	pc:        u64,
@@ -27,9 +44,20 @@ Decoded :: struct {
 	registers: [3]string,
 	imm:       i64,
 	address:   u64,
-	jump:      bool,
-	syscon:    bool,
-	panic:     string,
+	action:    Action,
+}
+
+State :: struct {
+	pc:       u64,
+	snapshot: [32]u64,
+	symbol:   Func,
+	decoded:  Decoded,
+	err:      Error,
+	trace:    Trace,
+}
+Trace :: struct {
+	ins:        u32,
+	compressed: bool,
 }
 
 init :: proc(cpu: ^Cpu, symbols: ^Symbols, header: Header, data: []byte) {
@@ -40,6 +68,45 @@ init :: proc(cpu: ^Cpu, symbols: ^Symbols, header: Header, data: []byte) {
 	symbols^ = Symbols {
 		funcs = load_sections(header, data),
 	}
+}
+
+step :: proc(cpu: ^Cpu, symbols: ^Symbols, ram: []byte) -> State {
+	idx := cpu.pc - RAM_OFFSET
+	ins := read(ram, i32(idx), u32)
+
+	state := State {
+		snapshot = cpu.registers,
+		pc = cpu.pc,
+		trace = Trace{ins = ins},
+	}
+	seek: u64 = 4
+
+	if fn, ok := lookup(symbols, cpu.pc); ok {
+		state.symbol = symbols.funcs[symbols.idx]
+	}
+	if !is_32_bit(ins) {
+		state.trace.ins = ins & 0xFFFF
+		state.trace.compressed = true
+		ins = decompress_16_bit(u16(ins))
+		seek = 2
+	}
+	decoded := decode_32_bit(ins, cpu, ram)
+
+	switch decoded.action {
+	case .SEEK:
+		cpu.pc += seek
+
+	case .ERROR:
+		state.err = Unimplemented {
+			pc     = cpu.pc,
+			ins    = state.trace.ins,
+			opcode = ins & MASK_7BIT,
+		}
+	case .JUMP:
+	case .SYSCON:
+	}
+	state.decoded = decoded
+	return state
 }
 
 decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
@@ -206,7 +273,7 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 		imm := sign_extend(parsed.imm, 21)
 		set_register(cpu, parsed.rd, cpu.pc + 4)
 		cpu.pc += u64(imm)
-		return decoded("jal", RegisterName[parsed.rd], imm, cpu.pc, true)
+		return decoded("jal", RegisterName[parsed.rd], imm, cpu.pc, .JUMP)
 
 	case .JALR:
 		// t =pc+4; pc=(x[rs1]+sext(offset))&∼1; x[rd]=t
@@ -222,7 +289,7 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 			RegisterName[parsed.rs1],
 			imm,
 			cpu.pc,
-			true,
+			.JUMP,
 		)
 
 	case .LOAD:
@@ -266,7 +333,7 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 					RegisterName[parsed.rs2],
 					imm,
 					cpu.pc,
-					true,
+					.JUMP,
 				)
 			}
 			return decoded("beq", RegisterName[parsed.rs1], RegisterName[parsed.rs2], imm)
@@ -282,7 +349,7 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 					RegisterName[parsed.rs2],
 					imm,
 					cpu.pc,
-					true,
+					.JUMP,
 				)
 			}
 			return decoded("bge", RegisterName[parsed.rs1], RegisterName[parsed.rs2], imm)
@@ -298,7 +365,7 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 					RegisterName[parsed.rs2],
 					imm,
 					cpu.pc,
-					true,
+					.JUMP,
 				)
 			}
 			return decoded("bgeu", RegisterName[parsed.rs1], RegisterName[parsed.rs2], imm)
@@ -312,7 +379,7 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 					RegisterName[parsed.rs2],
 					imm,
 					cpu.pc,
-					true,
+					.JUMP,
 				)
 			}
 			return decoded("blt", RegisterName[parsed.rs1], RegisterName[parsed.rs2], imm)
@@ -333,7 +400,7 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 			case UART:
 				fmt.eprintf("%c", value)
 			case SYSCON:
-				dec.syscon = true
+				dec.action = .SYSCON
 				return dec
 			case:
 				write_to_memory(ram, address, value)
@@ -344,7 +411,7 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 			dec := decoded("sd", RegisterName[parsed.rs2], RegisterName[parsed.rs1], imm)
 
 			if address == SYSCON {
-				dec.syscon = true
+				dec.action = .SYSCON
 				return dec
 			}
 			write_to_memory(ram, address, cpu.registers[parsed.rs2])
@@ -355,7 +422,7 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 			dec := decoded("sw", RegisterName[parsed.rs2], RegisterName[parsed.rs1], imm)
 
 			if address == SYSCON {
-				dec.syscon = true
+				dec.action = .SYSCON
 				return dec
 			}
 			write_to_memory(ram, address, u32(cpu.registers[parsed.rs2]))
@@ -363,9 +430,9 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 		}
 
 	case .UNKNOWN:
-		return Decoded{panic = fmt.tprintf("instruction not implemented: %08x", ins)}
+		return Decoded{action = .ERROR}
 	}
-	return Decoded{panic = fmt.tprintf("instruction not implemented: %08x", ins)}
+	return Decoded{action = .ERROR}
 }
 
 set_register :: proc(cpu: ^Cpu, rd: u32, value: u64) {
@@ -511,14 +578,14 @@ decoded_1 :: proc(
 	r0: string,
 	imm: i64 = 0,
 	address: u64 = 0,
-	jump: bool = false,
+	action: Action = .SEEK,
 ) -> Decoded {
 	return Decoded {
 		mnemonic  = mnemonic,
 		registers = {r0, "", ""},
 		imm       = imm,
 		address   = address,
-		jump      = jump,
+		action    = action,
 	}
 }
 decoded_2 :: proc(
@@ -527,14 +594,14 @@ decoded_2 :: proc(
 	r1: string,
 	imm: i64 = 0,
 	address: u64 = 0,
-	jump: bool = false,
+	action: Action = .SEEK,
 ) -> Decoded {
 	return Decoded {
 		mnemonic  = mnemonic,
 		registers = {r0, r1, ""},
 		imm       = imm,
 		address   = address,
-		jump      = jump,
+		action    = action,
 	}
 }
 
@@ -545,13 +612,17 @@ decoded_3 :: proc(
 	r2: string,
 	imm: i64 = 0,
 	address: u64 = 0,
-	jump: bool = false,
+	action: Action = .SEEK,
 ) -> Decoded {
 	return Decoded {
 		mnemonic  = mnemonic,
 		registers = {r0, r1, r2},
 		imm       = imm,
 		address   = address,
-		jump      = jump,
+		action    = action,
 	}
+}
+
+is_32_bit :: proc(ins: u32) -> bool {
+	return ins & 0x3 == 0x3
 }

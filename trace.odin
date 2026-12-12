@@ -25,15 +25,19 @@ trace_symbol :: proc(b: ^strings.Builder, name: string) {
 }
 
 trace :: proc {
-	trace_32_start,
-	trace_16,
+	trace_ins,
 	trace_registers,
 	trace_mnemonic,
 	trace_comment,
 }
-trace_32_start :: proc(b: ^strings.Builder, pc: u64, ins: u32) {
-	strings.write_string(b, fmt.tprintf("0x%08x:  %08x", pc, ins))
+trace_ins :: proc(b: ^strings.Builder, pc: u64, input: emu.Trace) {
+	if input.compressed {
+		strings.write_string(b, fmt.tprintf("0x%08x:  %04x    ", pc, input.ins))
+		return
+	}
+	strings.write_string(b, fmt.tprintf("0x%08x:  %08x", pc, input.ins))
 }
+
 trace_mnemonic :: proc(b: ^strings.Builder, name: string) {
 	strings.write_string(b, fmt.tprintf("          %-24s", name))
 }
@@ -55,9 +59,7 @@ trace_comment :: proc(b: ^strings.Builder, result: u64) {
 	if result == 0 {return}
 	strings.write_string(b, fmt.tprintf(" # 0x%08x", result))
 }
-trace_16 :: proc(b: ^strings.Builder, pc: u64, ins: u16) {
-	strings.write_string(b, fmt.tprintf("0x%08x:  %04x    ", pc, ins))
-}
+
 flush :: proc(b: ^strings.Builder) {
 	fmt.println(strings.to_string(b^))
 	strings.builder_reset(b)
