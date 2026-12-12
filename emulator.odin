@@ -16,7 +16,7 @@ OPCODE :: enum u32 {
 	JAL              = 0x6f,
 	JALR             = 0x67,
 	LD               = 0x3,
-	BLT              = 0x63,
+	BRANCH           = 0x63,
 	UNKNOWN          = 0x00,
 }
 
@@ -341,23 +341,60 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 		set_register(cpu, parsed.rd, read(ram, idx, u64))
 		return decoded("ld", RegisterName[parsed.rd], RegisterName[parsed.rs1], imm)
 
-	case .BLT:
+	case .BRANCH:
 		parsed := parse_type_b(ins)
-		imm := sign_extend(parsed.imm, 13)
+		switch B_Funct3(parsed.funct3) {
+		case .BEQ:
+		case .BNE:
+		case .BGE:
+			// if (x[rs1] >=s x[rs2]) pc += sext(offset)
+			imm := sign_extend(parsed.imm, 13)
+			if i64(cpu.registers[parsed.rs1]) >= i64(cpu.registers[parsed.rs2]) {
+				cpu.pc += u64(imm)
+				return decoded(
+					"bge",
+					RegisterName[parsed.rs1],
+					RegisterName[parsed.rs2],
+					imm,
+					cpu.pc,
+					true,
+				)
+			}
+			return decoded("bge", RegisterName[parsed.rs1], RegisterName[parsed.rs2], imm)
 
-		if i64(cpu.registers[parsed.rs1]) < i64(cpu.registers[parsed.rs2]) {
-			cpu.pc += u64(imm)
-			return decoded(
-				"blt",
-				RegisterName[parsed.rs1],
-				RegisterName[parsed.rs2],
-				imm,
-				cpu.pc,
-				true,
-			)
+		case .BLTU:
+		case .BGEU:
+			// if (x[rs1] >=u x[rs2]) pc += sext(offset)
+			imm := sign_extend(parsed.imm, 13)
+			if cpu.registers[parsed.rs1] >= cpu.registers[parsed.rs2] {
+				cpu.pc += u64(imm)
+				return decoded(
+					"bgeu",
+					RegisterName[parsed.rs1],
+					RegisterName[parsed.rs2],
+					imm,
+					cpu.pc,
+					true,
+				)
+			}
+			return decoded("bgeu", RegisterName[parsed.rs1], RegisterName[parsed.rs2], imm)
+
+		case .BLT:
+			imm := sign_extend(parsed.imm, 13)
+
+			if i64(cpu.registers[parsed.rs1]) < i64(cpu.registers[parsed.rs2]) {
+				cpu.pc += u64(imm)
+				return decoded(
+					"blt",
+					RegisterName[parsed.rs1],
+					RegisterName[parsed.rs2],
+					imm,
+					cpu.pc,
+					true,
+				)
+			}
+			return decoded("blt", RegisterName[parsed.rs1], RegisterName[parsed.rs2], imm)
 		}
-		return decoded("blt", RegisterName[parsed.rs1], RegisterName[parsed.rs2], imm)
-
 
 	case .SB:
 		parsed := parse_type_s(ins)
