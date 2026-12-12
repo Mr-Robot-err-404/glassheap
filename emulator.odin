@@ -15,7 +15,7 @@ OPCODE :: enum u32 {
 	SB               = 0x23,
 	JAL              = 0x6f,
 	JALR             = 0x67,
-	LD               = 0x3,
+	LOAD             = 0x3,
 	BRANCH           = 0x63,
 	UNKNOWN          = 0x00,
 }
@@ -333,13 +333,32 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 			true,
 		)
 
-	case .LD:
+	case .LOAD:
 		parsed := parse_type_i(ins)
-		imm := sign_extend(parsed.imm, 12)
-		address := cpu.registers[parsed.rs1] + u64(imm)
-		idx := i32(address - RAM_OFFSET)
-		set_register(cpu, parsed.rd, read(ram, idx, u64))
-		return decoded("ld", RegisterName[parsed.rd], RegisterName[parsed.rs1], imm)
+		switch Load_Funct3(parsed.funct3) {
+		case .LB:
+		case .LH:
+		case .LW:
+		case .LBU:
+			// x[rd] = M[x[rs1] + sext(offset)][7:0]
+			imm := sign_extend(parsed.imm, 12)
+			idx := cpu.registers[parsed.rs1] + u64(imm)
+			n := read(ram, i32(idx - RAM_OFFSET), u8)
+			set_register(cpu, parsed.rd, u64(n))
+			return decoded("lbu", RegisterName[parsed.rd], RegisterName[parsed.rs1], imm)
+
+		case .LHU:
+		case .LWU:
+
+		case .LD:
+			imm := sign_extend(parsed.imm, 12)
+			address := cpu.registers[parsed.rs1] + u64(imm)
+			idx := i32(address - RAM_OFFSET)
+			set_register(cpu, parsed.rd, read(ram, idx, u64))
+			return decoded("ld", RegisterName[parsed.rd], RegisterName[parsed.rs1], imm)
+
+		case .RESERVED:
+		}
 
 	case .BRANCH:
 		parsed := parse_type_b(ins)

@@ -156,7 +156,7 @@ decompress_16_bit :: proc(ins: u16) -> u32 {
 			imm := u32((ins >> 5) & BITS_2) << 6 | u32((ins >> 10) & BITS_3) << 3
 			rs1 := rd_prime(ins)
 			rd := rd2_prime(ins)
-			return assemble_type_i(u32(imm), rs1, rd, .LD, .LD)
+			return assemble_type_i(u32(imm), rs1, rd, .LOAD, .LD)
 
 		case .SW:
 			// CS :: imm = ins[5]<<6 | ins[12:10]<<3 | ins[6]<<2, zx
@@ -273,7 +273,7 @@ decompress_16_bit :: proc(ins: u16) -> u32 {
 				u32((ins >> 2) & BITS_3) << 6 |
 				u32((ins >> 12) & BITS_1) << 5 |
 				u32((ins >> 5) & BITS_2) << 3
-			return assemble_type_i(imm, 0x2, ci_rd(ins), .LD, .LD)
+			return assemble_type_i(imm, 0x2, ci_rd(ins), .LOAD, .LD)
 
 		case .MISC:
 			// CR

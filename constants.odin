@@ -63,13 +63,14 @@ B_Funct3 :: enum u32 {
 }
 
 Load_Funct3 :: enum u32 {
-	LB  = 0x0,
-	LH  = 0x1,
-	LW  = 0x2,
-	LD  = 0x3,
-	LBU = 0x4,
-	LHU = 0x5,
-	LWU = 0x6,
+	LB       = 0x0,
+	LH       = 0x1,
+	LW       = 0x2,
+	LD       = 0x3,
+	LBU      = 0x4,
+	LHU      = 0x5,
+	LWU      = 0x6,
+	RESERVED = 0x7,
 }
 
 S_Funct3 :: enum u32 {
