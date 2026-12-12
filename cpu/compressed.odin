@@ -1,6 +1,7 @@
-package main
+package cpu
 
 import "core:fmt"
+
 Quadrant :: enum u16 {
 	Q0 = 0x0,
 	Q1 = 0x1,

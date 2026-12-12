@@ -1,0 +1,5 @@
+package glass
+
+draw :: proc() {
+
+}
