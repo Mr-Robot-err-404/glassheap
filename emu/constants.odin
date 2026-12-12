@@ -1,4 +1,4 @@
-package cpu
+package emu
 
 RAM_SIZE :: 4 * 1024 * 1024 // 4MB
 RAM_OFFSET :: 0x80000000

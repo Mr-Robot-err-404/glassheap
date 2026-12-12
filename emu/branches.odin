@@ -1,4 +1,4 @@
-package cpu
+package emu
 
 arithmetic_imm_w :: proc(parsed: TypeI) -> ARITHMETIC_IMM_INS_W {
 	switch parsed.funct3 {

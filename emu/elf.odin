@@ -1,4 +1,4 @@
-package cpu
+package emu
 
 import "core:bytes"
 
@@ -37,7 +37,6 @@ SYM :: enum i32 {
 }
 STT_FUNC :: 2
 
-
 Header :: struct {
 	Entry:     u64,
 	Phoff:     u64,
@@ -51,6 +50,27 @@ PLoad :: struct {
 	Offset: u64,
 	Vaddr:  u64,
 	Filesz: u64,
+}
+
+Func :: struct {
+	lo:   u64,
+	hi:   u64,
+	name: string,
+}
+Symbols :: struct {
+	funcs: []Func,
+	idx:   int,
+}
+
+load_header :: proc(data: []byte) -> Header {
+	header: Header
+	header.Entry = read(data, i32(ELF_HEADER.ENTRY), u64)
+	header.Phoff = read(data, i32(ELF_HEADER.PHOFF), u64)
+	header.Phnum = read(data, i32(ELF_HEADER.PHNUM), u16)
+	header.Shoff = read(data, i32(ELF_HEADER.SHOFF), u64)
+	header.Shnum = read(data, i32(ELF_HEADER.SHNUM), u16)
+	header.Shentsize = read(data, i32(ELF_HEADER.SHENTSIZE), u16)
+	return header
 }
 
 load_sections :: proc(header: Header, data: []byte) -> []Func {

@@ -2,6 +2,7 @@ package main
 
 import "core:fmt"
 import "core:strings"
+import "emu"
 
 cpu_dump :: proc(b: ^strings.Builder, pc: u64, registers: [32]u64) {
 	strings.write_string(b, "\n")
@@ -10,7 +11,7 @@ cpu_dump :: proc(b: ^strings.Builder, pc: u64, registers: [32]u64) {
 	for i in 0 ..< 8 {
 		for j in 0 ..< 4 {
 			idx := (i * 4) + j
-			name := fmt.tprintf(" %-8s", fmt.tprintf("x%d/%s", idx, RegisterName[idx]))
+			name := fmt.tprintf(" %-8s", fmt.tprintf("x%d/%s", idx, emu.RegisterName[idx]))
 			entry := fmt.tprintf("%s %16x", name, registers[idx])
 			strings.write_string(b, entry)
 		}
