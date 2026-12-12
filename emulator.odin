@@ -362,12 +362,26 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 
 	case .BRANCH:
 		parsed := parse_type_b(ins)
+		imm := sign_extend(parsed.imm, 13)
 		switch B_Funct3(parsed.funct3) {
 		case .BEQ:
+			//if (x[rs1] == x[rs2]) pc += sext(offset)
+			if cpu.registers[parsed.rs1] == cpu.registers[parsed.rs2] {
+				cpu.pc += u64(imm)
+				return decoded(
+					"beq",
+					RegisterName[parsed.rs1],
+					RegisterName[parsed.rs2],
+					imm,
+					cpu.pc,
+					true,
+				)
+			}
+			return decoded("beq", RegisterName[parsed.rs1], RegisterName[parsed.rs2], imm)
+
 		case .BNE:
 		case .BGE:
 			// if (x[rs1] >=s x[rs2]) pc += sext(offset)
-			imm := sign_extend(parsed.imm, 13)
 			if i64(cpu.registers[parsed.rs1]) >= i64(cpu.registers[parsed.rs2]) {
 				cpu.pc += u64(imm)
 				return decoded(
@@ -384,7 +398,6 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 		case .BLTU:
 		case .BGEU:
 			// if (x[rs1] >=u x[rs2]) pc += sext(offset)
-			imm := sign_extend(parsed.imm, 13)
 			if cpu.registers[parsed.rs1] >= cpu.registers[parsed.rs2] {
 				cpu.pc += u64(imm)
 				return decoded(
@@ -399,8 +412,6 @@ decode_32_bit :: proc(ins: u32, cpu: ^Cpu, ram: []byte) -> Decoded {
 			return decoded("bgeu", RegisterName[parsed.rs1], RegisterName[parsed.rs2], imm)
 
 		case .BLT:
-			imm := sign_extend(parsed.imm, 13)
-
 			if i64(cpu.registers[parsed.rs1]) < i64(cpu.registers[parsed.rs2]) {
 				cpu.pc += u64(imm)
 				return decoded(
