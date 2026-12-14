@@ -8,14 +8,18 @@ POWEROFF :: 0x5555
 
 @(export)
 kmain :: proc "c" () {
-	put_char('h')
-	put_char('i')
-	put_char('\n')
+	print_string("hello world\n")
 	power_off()
 }
 
 put_char :: proc "c" (char: u8) {
 	intrinsics.volatile_store(cast(^u8)UART, char)
+}
+
+print_string :: proc "c" (s: string) {
+	for i in 0 ..< len(s) {
+		put_char(s[i])
+	}
 }
 
 power_off :: proc "c" () {
