@@ -8,7 +8,7 @@ POWEROFF :: 0x5555
 
 @(export)
 kmain :: proc "c" () {
-	print_string("hello world\n")
+	print_string("Hellope!\n")
 	power_off()
 }
 
