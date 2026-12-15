@@ -2,14 +2,14 @@ package emu
 
 import "core:bytes"
 
-ELF_HEADER :: enum i32 {
-	ENTRY     = 24,
-	PHOFF     = 32,
-	PHNUM     = 56,
+ELF_HEADER_OFFSET :: enum i32 {
+	ENTRY     = 0x18,
+	PHOFF     = 0x20,
 	SHOFF     = 0x28,
+	PHENTSIZE = 0x36,
+	PHNUM     = 0x38,
 	SHENTSIZE = 0x3a,
 	SHNUM     = 0x3c,
-	PHENTSIZE = 0x36,
 }
 
 PROGRAM_HEADER :: enum i32 {
@@ -26,6 +26,7 @@ SECTION_HEADER :: enum i32 {
 	LINK    = 40,
 	ENTSIZE = 56,
 }
+PT_LOAD :: 1
 SHT_SYMTAB :: 2
 SHT_STRTAB :: 3
 
@@ -63,14 +64,14 @@ Symbols :: struct {
 }
 
 load_header :: proc(data: []byte) -> Header {
-	header: Header
-	header.Entry = read(data, i32(ELF_HEADER.ENTRY), u64)
-	header.Phoff = read(data, i32(ELF_HEADER.PHOFF), u64)
-	header.Phnum = read(data, i32(ELF_HEADER.PHNUM), u16)
-	header.Shoff = read(data, i32(ELF_HEADER.SHOFF), u64)
-	header.Shnum = read(data, i32(ELF_HEADER.SHNUM), u16)
-	header.Shentsize = read(data, i32(ELF_HEADER.SHENTSIZE), u16)
-	return header
+	return Header {
+		Entry     = read(data, i32(ELF_HEADER_OFFSET.ENTRY), u64),
+		Phoff     = read(data, i32(ELF_HEADER_OFFSET.PHOFF), u64),
+		Phnum     = read(data, i32(ELF_HEADER_OFFSET.PHNUM), u16),
+		Shoff     = read(data, i32(ELF_HEADER_OFFSET.SHOFF), u64),
+		Shnum     = read(data, i32(ELF_HEADER_OFFSET.SHNUM), u16),
+		Shentsize = read(data, i32(ELF_HEADER_OFFSET.SHENTSIZE), u16),
+	}
 }
 
 load_sections :: proc(header: Header, data: []byte) -> []Func {
@@ -120,14 +121,15 @@ load_sections :: proc(header: Header, data: []byte) -> []Func {
 }
 
 load_ram :: proc(header: Header, data: []byte, ram: []byte) {
-	phent_size := read(data, i32(ELF_HEADER.PHENTSIZE), u16)
-	end := header.Phoff + (u64(phent_size) * u64(header.Phnum))
+	phent_size := read(data, i32(ELF_HEADER_OFFSET.PHENTSIZE), u16)
+	size := u64(phent_size)
+	end := header.Phoff + (size * u64(header.Phnum))
 
-	for i := header.Phoff; i < end; i += 56 {
-		buf := data[i:i + 56]
+	for i := header.Phoff; i < end; i += size {
+		buf := data[i:i + size]
 
 		type := read(buf, i32(PROGRAM_HEADER.TYPE), u32)
-		if type != 1 {continue}
+		if type != PT_LOAD {continue}
 
 		load := PLoad {
 			Offset = read(buf, i32(PROGRAM_HEADER.OFFSET), u64),
