@@ -1,8 +1,8 @@
-Why the hell am I building a CPU emulator?
+--> Why the hell am I building a CPU emulator?
 
-2 months ago, I stumbled across this article on [The Green Tea Garbage Collector](https://go.dev/blog/greenteagc): a wonderful deep dive into Go's performant approach to garbage collection. The author kindly included visuals that compared two different approaches in navigating the machine's memory. I was captivated by the idea of what it meant to open the black box of machine code: how would I build my own garbage collector and visualise it? What do memory leaks actually look like in real-time?
+Two months ago, I stumbled across this article on [The Green Tea Garbage Collector](https://go.dev/blog/greenteagc): a wonderful deep dive into Go's performant approach to garbage collection. The author kindly included visuals that compared two different approaches in navigating the machine's memory. I was captivated by the idea of what it meant to open the black box of memory: how would I build my own garbage collector and visualise it? What do memory leaks actually look like in real-time?
 
-To transform this black box into a glass box, I realised that it wasn't completely absurd to just OWN the machine that executes the program: controlling the machine meant emulating the CPU and memory. Had I chosen arm64 or worse, the x86_64 architecture, I would be in for a very long journey. But I soon discovered a more recent architecture known as RISC-V, created in 2010. Not only does this avoid decades of legacy baggage, it also has a consistent encoding format and a minimal instruction set (about 40 instructions are enough to run a small compiled program). It's simple enough that a single person could take on this task of implementing a working RISC-V CPU emulator.
+To transform this black box into a glass box, I realised that it wasn't completely absurd to just OWN the machine that executes the program: controlling the machine meant emulating the CPU and memory. Had I chosen arm64 or worse, the x86_64 architecture, I would be in for a very long journey. But I soon discovered a more recent architecture known as RISC-V, created in 2010. Not only does it avoid decades of legacy baggage, it also has a consistent encoding format and a minimal instruction set (about 40 instructions are enough to run a small compiled program). It's simple enough that a single person could take on this task of implementing a working RISC-V CPU emulator.
 
 ## The starting point: a compiled ELF executable
 
@@ -45,9 +45,11 @@ power_off :: proc "c" () {
 ```
 Odin programmers will already notice that this looks nothing like typical Odin code. The reason is that my emulator program can't handle syscalls yet, so there's no operating system for the guest program to call on: everything is bare metal for now. Every procedure is marked as "c" to avoid Odin's context system, and I don't even have the luxury of printing to stdout: that also needs an operating system. And so I have to make do with the primitive UART address for getting characters on the screen.
 
-- @(export) :: keeps kmain visible to the linker.
-- UART      :: storing a byte at this address prints to the terminal.
-- SYSCON    :: storing 0x5555 here powers off the machine.
+```
+@(export) :: keeps kmain visible to the linker.
+UART      :: storing a byte at this address prints to the terminal.
+SYSCON    :: storing 0x5555 here powers off the machine.
+```
 
 ### Compile steps
 
@@ -66,7 +68,7 @@ With no C runtime, nothing prepares the CPU before kmain, so this assembly code 
 
 ```asm
 .section .text.boot	        # for the linker to group code at starting address
-.global _start	            # exports _start for the linker to mark as the entrypoint
+.global _start	                # exports _start for the linker to mark as the entrypoint
 _start:
 	la sp, _stack_top       # sets the stack pointer to _stack_top (defined by linker)
 	call kmain              # the guest program's entrypoint
@@ -78,7 +80,7 @@ Next, llvm-mc takes that assembly file and turns it into an object file for the 
 
 `llvm-mc -triple=riscv64 -filetype=obj boot.s -o boot.o`
 
-Finally, the linker joins both object files into one ELF executable, with instructions:
+Finally, the linker joins both object files into one ELF executable. Its instructions:
 
 ```ld
 ENTRY(_start)
@@ -99,15 +101,19 @@ SECTIONS {
 ```
 Why use `0x80000000` as the RAM starting address? This matches QEMU's convention which I will follow.
 
-*(.text.boot)		     :: Puts _start first in the program.
-.rodata / .data / .bss	 :: Constants and initialised / zeroed globals.
+```
+*(.text.boot)            :: Puts _start first in the program.
+.rodata / .data / .bss   :: Constants and initialised / zeroed globals.
 _stack_top = . + 0x10000 :: Stack size of 64KB: as the stack grows, the stack pointer approaches the program's end address.
+```
 
 Running the linker:
 
 `ld.lld -T link.ld hellope.o boot.o -o hellope.elf --defsym __tls_get_addr=0x80000000`
 
+```
 --defsym __tls_get_addr=0x80000000 :: gives a C runtime helper a placeholder address.
+```
 
 The result is an ELF executable. Running it on QEMU:
 
