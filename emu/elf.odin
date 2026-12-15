@@ -26,7 +26,7 @@ SECTION_HEADER :: enum i32 {
 	LINK    = 40,
 	ENTSIZE = 56,
 }
-PT_LOAD :: 1
+TYPE_PT_LOAD :: 1
 SHT_SYMTAB :: 2
 SHT_STRTAB :: 3
 
@@ -129,7 +129,7 @@ load_ram :: proc(header: Header, data: []byte, ram: []byte) {
 		buf := data[i:i + size]
 
 		type := read(buf, i32(PROGRAM_HEADER.TYPE), u32)
-		if type != PT_LOAD {continue}
+		if type != TYPE_PT_LOAD {continue}
 
 		load := PLoad {
 			Offset = read(buf, i32(PROGRAM_HEADER.OFFSET), u64),

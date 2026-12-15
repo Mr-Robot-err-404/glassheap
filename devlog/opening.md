@@ -1,8 +1,8 @@
---> Why the hell am I building a CPU emulator?
+# Why the hell am I building a CPU emulator?
 
 Two months ago, I stumbled across this article on [The Green Tea Garbage Collector](https://go.dev/blog/greenteagc): a wonderful deep dive into Go's performant approach to garbage collection. The author kindly included visuals that compared two different approaches in navigating the machine's memory. I was captivated by the idea of what it meant to open the black box of memory: how would I build my own garbage collector and visualise it? What do memory leaks actually look like in real-time?
 
-To transform this black box into a glass box, I realised that it wasn't completely absurd to just OWN the machine that executes the program: controlling the machine meant emulating the CPU and memory. Had I chosen arm64 or worse, the x86_64 architecture, I would be in for a very long journey. But I soon discovered a more recent architecture known as RISC-V, created in 2010. Not only does it avoid decades of legacy baggage, it also has a consistent encoding format and a minimal instruction set (about 40 instructions are enough to run a small compiled program). It's simple enough that a single person could take on this task of implementing a working RISC-V CPU emulator.
+To transform this black box into a glass box, I realised that it wasn't completely absurd to just OWN the machine that executes the program: controlling the machine meant emulating the CPU and memory. Had I chosen arm64 or worse, the x86_64 architecture, I would be in for a very long journey. But I soon discovered a more recent architecture known as RISC-V, created in 2010. Not only does it avoid decades of legacy baggage, it also has a consistent encoding format and a minimal instruction set (about 40 instructions are enough to run a small compiled program). The journey of building a RISC-V emulator had begun.
 
 ## The starting point: a compiled ELF executable
 
@@ -122,4 +122,123 @@ $ qemu-system-riscv64 -machine virt -nographic -bios none -kernel hellope.elf
 Hellope!
 ```
 
-It's time to replicate this result with my own CPU emulator...
+## Building the CPU emulator
+The entire state of the machine turns out to be incredibly simple: a fixed chunk of RAM, 32 registers and a program counter:
+
+```odin
+RAM_SIZE :: 4 * 1024 * 1024 // 4MB
+
+Cpu :: struct {
+    registers: [32]u64,
+    pc:        u64,
+}
+ram := make([]byte, RAM_SIZE)
+```
+
+### Loading RAM from the ELF file
+Binary formats are usually well structured, and ELF is no different. Its first 64 bytes contain the file header, which will give us the location of data chunks to load into RAM:
+
+```odin
+package main
+
+import "core:os"
+
+ELF_HEADER_OFFSET :: enum i32 {
+	ENTRY     = 0x18,
+	PHOFF     = 0x20,
+	PHENTSIZE = 0x36,
+	PHNUM     = 0x38,
+}
+
+Header :: struct {
+	Entry:     u64,
+	Phoff:     u64,
+	Phnum:     u16,
+}
+
+main :: proc() {
+	data, err := os.read_entire_file("hellope.elf", context.allocator)
+	if err != nil {panic("nope")}
+
+	header := Header {
+		Entry     = read(data, i32(ELF_HEADER_OFFSET.ENTRY), u64),
+		Phoff     = read(data, i32(ELF_HEADER_OFFSET.PHOFF), u64),
+		Phnum     = read(data, i32(ELF_HEADER_OFFSET.PHNUM), u16),
+	}
+}
+
+read :: proc(source: []byte, offset: i32, $T: typeid) -> T {
+	end := offset + size_of(T)
+	buf := source[offset:end]
+	n := cast(^T)raw_data(buf)
+	return n^
+}
+```
+
+`read` is a helper that interprets bytes as an unsigned integer, usually in the range u16 -> u64. Since ELF uses little-endian for storing bytes, this works fine.
+
+Once the file header has been read, I can now iterate through the program headers. The only header type we care about is TYPE_PT_LOAD, which describes a data chunk to be loaded into RAM.
+
+```odin
+RAM_OFFSET :: 0x80000000
+TYPE_PT_LOAD :: 1
+
+PROGRAM_HEADER :: enum i32 {
+	TYPE   = 0,     
+	OFFSET = 8,	// index in the ELF file
+	VADDR  = 16,	// RAM address to target
+	FILESZ = 32,    // size of the data chunk
+}
+
+PLoad :: struct {
+	Offset: u64,
+	Vaddr:  u64,
+	Filesz: u64,
+}
+
+load_ram :: proc(header: Header, data: []byte, ram: []byte) {
+	phent_size := read(data, i32(ELF_HEADER_OFFSET.PHENTSIZE), u16)
+	size := u64(phent_size)
+	end := header.Phoff + (size * u64(header.Phnum))
+
+	for i := header.Phoff; i < end; i += size {
+		buf := data[i:i + size]
+
+		type := read(buf, i32(PROGRAM_HEADER.TYPE), u32)
+		if type != TYPE_PT_LOAD {continue}
+
+		load := PLoad {
+			Offset = read(buf, i32(PROGRAM_HEADER.OFFSET), u64),
+			Vaddr  = read(buf, i32(PROGRAM_HEADER.VADDR), u64),
+			Filesz = read(buf, i32(PROGRAM_HEADER.FILESZ), u64),
+		}
+		idx := load.Vaddr - RAM_OFFSET
+		copy(ram[idx:idx + load.Filesz], data[load.Offset:load.Offset + load.Filesz])
+	}
+}
+```
+
+And main becomes:
+
+```odin
+main :: proc() {
+	data, err := os.read_entire_file("hellope.elf", context.allocator)
+	if err != nil {panic("nope")}
+
+	header := Header {
+		Entry     = read(data, i32(ELF_HEADER_OFFSET.ENTRY), u64),
+		Phoff     = read(data, i32(ELF_HEADER_OFFSET.PHOFF), u64),
+		Phnum     = read(data, i32(ELF_HEADER_OFFSET.PHNUM), u16),
+	}
+	ram := make([]byte, RAM_SIZE)
+	load_ram(header, data, ram)
+
+	cpu := Cpu{
+		pc = header.Entry,
+	}
+}
+```
+
+That's it! We're already done with the ELF file, and can move on to implementing the core machine loop.
+
+

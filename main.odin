@@ -21,10 +21,8 @@ main :: proc() {
 		path = os.args[2]
 	}
 	data, err := os.read_entire_file(path, context.allocator)
+	if err != nil {fmt.panicf("failed to read elf %s: %w", path, err)}
 
-	if err != nil {
-		fmt.panicf("failed to read elf %s: %w", path, err)
-	}
 	header := emu.load_header(data)
 
 	ram := make([]byte, emu.RAM_SIZE)
