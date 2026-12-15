@@ -514,8 +514,8 @@ parse_type_i :: proc(ins: u32) -> TypeI {
 
 parse_type_u :: proc(ins: u32) -> TypeU {
 	return TypeU {
-		rd  = (ins >> TYPE_U_RD_SHIFT) & MASK_5BIT,
-		imm = (ins >> TYPE_U_IMM_SHIFT) & MASK_20BIT,
+		rd  = (ins >> 7) & MASK_5BIT,
+		imm = (ins >> 12) & MASK_20BIT,
 	}
 }
 

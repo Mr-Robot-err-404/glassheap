@@ -8,7 +8,7 @@ To transform this black box into a glass box, I realised that it wasn't complete
 
 What I had always taken for granted up until this point as a programmer was the ability to simply execute a compiled program. But going forward from here, I am on my own. 
 
-My source of truth for my emulator output is QEMU: it can already emulate many CPU architectures for real world usage, including RISC-V. So why not just use QEMU instead of building my own? QEMU is yet another black box: I can see its output, but have no control over the internal system. The goal of this project is to gain deeper understanding: I would emerge none the wiser with only QEMU.
+My source of truth for my emulator output is QEMU: it can already emulate many CPU architectures for real world usage, including RISC-V. So why not just use QEMU instead of building my own? QEMU is yet another black box: I can see its output, but have no control over the internal system. The goal of this project is to gain deeper understanding: I would emerge none the wiser through QEMU alone.
 
 I start with a simple "guest" program: Odin code that compiles to RISC-V as an ELF file. The emulator program then parses the ELF as its starting input, copies the instructions into its RAM, and performs the task of a CPU (more on that soon).
 
@@ -99,7 +99,7 @@ SECTIONS {
     _stack_top = . + 0x10000;
 }
 ```
-Why use `0x80000000` as the RAM starting address? This matches QEMU's convention which I will follow.
+Why use `0x80000000` as the RAM starting address? This is to match QEMU's convention.
 
 ```
 *(.text.boot)            :: Puts _start first in the program.
@@ -123,6 +123,7 @@ Hellope!
 ```
 
 ## Building the CPU emulator
+
 The entire state of the machine turns out to be incredibly simple: a fixed chunk of RAM, 32 registers and a program counter:
 
 ```odin
@@ -136,6 +137,7 @@ ram := make([]byte, RAM_SIZE)
 ```
 
 ### Loading RAM from the ELF file
+
 Binary formats are usually well structured, and ELF is no different. Its first 64 bytes contain the file header, which will give us the location of data chunks to load into RAM:
 
 ```odin
@@ -239,10 +241,109 @@ main :: proc() {
 }
 ```
 
-That's it! We're already done with the ELF file, and can move on to implementing the core machine loop.
+That's it! We are already done with the ELF file, and can move on to implementing the core machine loop.
 
 ### Fetch, Decode, Execute, Repeat
 
 ```odin
+for {
+	idx := cpu.pc - RAM_OFFSET
+	ins := read(ram, i32(idx), u32)
+	// TODO: decode & execute instruction
+	cpu.pc += 4
+}
+```
 
+This is the core loop: read a 32-bit instruction `ins` from RAM at the `pc` value, decode, execute then move the pc forward by 4 bytes.
+In order to decode instructions, we have to understand the RISC-V formats, and use [this RISC-V instruction reference](https://msyksphinz-self.github.io/riscv-isadoc/html/rvi.html) to execute an instruction.
+
+A sensible way to get going is to look at the first few instructions emitted from llvm's object dump: 
+
+```console
+llvm-objdump -d --start-address=0x80000000 hellope.elf | head -11
+
+...
+
+0000000080000000 <_start>:
+80000000: 00013117      auipc   sp, 0x13
+80000004: ec010113      addi    sp, sp, -0x140
+80000008: 00000097      auipc   ra, 0x0
+8000000c: 014080e7      jalr    0x14(ra) <kmain>
+```
+
+The goal: take the first 32-bit instruction, 0x0013117, and from the bits alone, derive that `auipc` is the correct instruction. 
+
+### Instruction attributes and formats
+
+- OPCODE :: the first value to extract which defines the instruction or its wider category. Always the lowest 7 bits.
+- Format :: derived from the OPCODE, this defines how the bits are laid out as one of 6 types: R, I, S, B, U, J.
+- Fields :: extract `rd`, `rs1`, `funct3`, `funct7` and `imm` from the format (if applicable), used to execute the instruction's rule.
+- FUNCT3 :: often used to narrow down the exact instruction if the OPCODE is a category.
+
+In the case of `auipc`, the opcode maps directly to the instruction, rather than a category. 
+The format is of Type-U, which the spec defines as follows: 
+
+```
+add upper immediate to pc
+
+ 31                          12 11           7 6             0
+┌──────────────────────────────┬──────────────┬───────────────┐
+│          imm[31:12]          │      rd      │    opcode     │
+└──────────────────────────────┴──────────────┴───────────────┘
+
+x[rd] = pc + sext(immediate[31:12] << 12)
+```
+
+- `x`    :: our machine's `[32]u64` registers.
+- `rd`   :: index to one of our machine's registers.
+- `sext` :: the spec likes to mention this A LOT... It means `sign extend` ya filthy animal.
+
+```odin
+OPCODE :: enum u32 {
+	OP_IMM = 0x13,
+	AUIPC  = 0x17,
+	JALR   = 0x67,
+}
+MASK_5BIT :: u32(0x1F)
+MASK_7BIT :: u32(0x7F)
+MASK_20BIT :: u32(0xFFFFF)
+
+Decoded :: struct {
+	mnemonic:  string,
+	register:  string,
+	imm:       i64,
+	address:   u64,
+}
+TypeU :: struct {
+	rd:  u32,
+	imm: u32,
+}
+
+parse_type_u :: proc(ins: u32) -> TypeU {
+	return TypeU {
+		rd  = (ins >> 7) & MASK_5BIT,
+		imm = (ins >> 12) & MASK_20BIT,
+	}
+}
+
+decode :: proc(ins: u32, cpu: ^Cpu) -> Decoded {
+	opcode := OPCODE(ins & MASK_7BIT)
+	switch opcode {
+		case .OP_IMM:
+		case .AUIPC:
+			// x[rd] = pc + sext(immediate[31:12] << 12)
+			parsed := parse_type_u(ins)
+			imm := sign_extend(parsed.imm << 12, 32)
+			cpu.registers[parsed.rd] = cpu.pc + u64(imm)
+			return Decoded{
+				mnemonic = "auipc",
+				register = RegisterName[parsed.rd],
+				address  = address,
+				imm      = imm,
+			}
+		case .JALR:
+	}
+}
+
+RegisterName := [32]string {"zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1", "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6"} 
 ```
