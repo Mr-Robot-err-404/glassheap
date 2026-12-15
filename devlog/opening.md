@@ -8,7 +8,7 @@ To transform this black box into a glass box, I realised that it wasn't complete
 
 What I had always taken for granted up until this point as a programmer was the ability to simply execute a compiled program. But going forward from here, I am on my own. 
 
-My source of truth for my emulator output is QEMU: it can already emulate many CPU architectures for real world usage, including RISC-V. So why not just use QEMU instead of building my own? QEMU is yet another black box: I can see its output, but have no control over the internal system. The goal of this project is to gain deeper understanding: I would emerge none the wiser through QEMU alone.
+The source of truth for my emulator output is QEMU: it can already emulate many CPU architectures for real world usage, including RISC-V. So why not just use QEMU instead of building my own? QEMU is yet another black box: I can see its output, but have no control over the internal system. The goal of this project is to gain deeper understanding: I would emerge none the wiser through QEMU alone.
 
 I start with a simple "guest" program: Odin code that compiles to RISC-V as an ELF file. The emulator program then parses the ELF as its starting input, copies the instructions into its RAM, and performs the task of a CPU (more on that soon).
 
@@ -350,6 +350,7 @@ parse_type_u :: proc(ins: u32) -> TypeU {
 	}
 }
 
+// example: sign extending 1100 from 4 to 8 bits => 1111 1100 :: -4 remains -4 in both cases.
 sign_extend :: proc(n: u32, bits: u32) -> i64 {
 	shift := u32(64 - bits)
 	return i64(u64(n) << shift) >> shift

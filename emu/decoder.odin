@@ -447,6 +447,8 @@ read :: proc(source: []byte, offset: i32, $T: typeid) -> T {
 	return n^
 }
 
+// NOTE: sign extending 1100 from 4 to 8 bits => 1111 1100 :: -4 remains -4 in both cases.
+// also :: to work out a negative bit like 1100, invert -> 0011, +1 to magnitude -> 0100 = 4
 sign_extend :: proc(n: u32, bits: u32) -> i64 {
 	shift := u32(64 - bits)
 	return i64(u64(n) << shift) >> shift
