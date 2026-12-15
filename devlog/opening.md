@@ -55,13 +55,14 @@ SYSCON    :: storing 0x5555 here powers off the machine.
 
 Odin build command:
 
-`odin build hellope.odin -file -target:freestanding_riscv64 -build-mode:obj -no-crt -no-entry-point -default-to-nil-allocator`
+`odin build hellope.odin -file -target:freestanding_riscv64 -build-mode:obj -no-crt -no-entry-point -default-to-nil-allocator -use-single-module`
 
 ```
 -target:freestanding_riscv64 :: RISC-V machine code with no OS assumed.
 -no-crt -no-entry-point      :: No C runtime and no Odin startup code, both require an OS.
 -default-to-nil-allocator    :: Odin's default allocators also expect an OS.
 -build-mode:obj              :: Output an object file rather than an executable, which the linker will finish.
+-use-single-module           :: Emit one object file instead of one per unit.
 ```
 
 With no C runtime, nothing prepares the CPU before kmain, so this assembly code replaces it: 
@@ -78,7 +79,7 @@ hang:
 
 Next, llvm-mc takes that assembly file and turns it into an object file for the linker:
 
-`llvm-mc -triple=riscv64 -filetype=obj boot.s -o boot.o`
+`llvm-mc -triple=riscv64 -mattr=+m,+f,+d -filetype=obj boot.s -o boot.o`
 
 Finally, the linker joins both object files into one ELF executable. Its instructions:
 
@@ -260,18 +261,18 @@ In order to decode instructions, we have to understand the RISC-V formats, and u
 A sensible way to get going is to look at the first few instructions emitted from llvm's object dump: 
 
 ```console
-llvm-objdump -d --start-address=0x80000000 hellope.elf | head -11
+$ llvm-objdump -d --start-address=0x80000000 hellope.elf | head -11
 
-...
+Disassembly of section .text:
 
 0000000080000000 <_start>:
-80000000: 00013117      auipc   sp, 0x13
-80000004: ec010113      addi    sp, sp, -0x140
+80000000: 00011117      auipc   sp, 0x11
+80000004: e8010113      addi    sp, sp, -0x180
 80000008: 00000097      auipc   ra, 0x0
-8000000c: 014080e7      jalr    0x14(ra) <kmain>
+8000000c: 022080e7      jalr    0x22(ra) <kmain>
 ```
 
-The goal: take the first 32-bit instruction, 0x0013117, and from the bits alone, derive that `auipc` is the correct instruction. 
+The goal is to take the first 32-bit instruction, `0x00011117`, and from the bits alone, derive that `auipc` is the correct instruction. 
 
 ### Instruction attributes and formats
 
@@ -299,6 +300,8 @@ x[rd] = pc + sext(immediate[31:12] << 12)
 - `sext` :: the spec likes to mention this A LOT... It means `sign extend` ya filthy animal.
 
 ```odin
+import "core:fmt"
+
 OPCODE :: enum u32 {
 	OP_IMM = 0x13,
 	AUIPC  = 0x17,
@@ -319,13 +322,6 @@ TypeU :: struct {
 	imm: u32,
 }
 
-parse_type_u :: proc(ins: u32) -> TypeU {
-	return TypeU {
-		rd  = (ins >> 7) & MASK_5BIT,
-		imm = (ins >> 12) & MASK_20BIT,
-	}
-}
-
 decode :: proc(ins: u32, cpu: ^Cpu) -> Decoded {
 	opcode := OPCODE(ins & MASK_7BIT)
 	switch opcode {
@@ -334,16 +330,68 @@ decode :: proc(ins: u32, cpu: ^Cpu) -> Decoded {
 			// x[rd] = pc + sext(immediate[31:12] << 12)
 			parsed := parse_type_u(ins)
 			imm := sign_extend(parsed.imm << 12, 32)
-			cpu.registers[parsed.rd] = cpu.pc + u64(imm)
+			address := cpu.pc + u64(imm)
+			cpu.registers[parsed.rd] = address
 			return Decoded{
 				mnemonic = "auipc",
 				register = RegisterName[parsed.rd],
 				address  = address,
-				imm      = imm,
+				imm      = i64(parsed.imm),
 			}
 		case .JALR:
 	}
+	fmt.panicf("unimplemented instruction: %x", ins)
+}
+
+parse_type_u :: proc(ins: u32) -> TypeU {
+	return TypeU {
+		rd  = (ins >> 7) & MASK_5BIT,
+		imm = (ins >> 12) & MASK_20BIT,
+	}
+}
+
+sign_extend :: proc(n: u32, bits: u32) -> i64 {
+	shift := u32(64 - bits)
+	return i64(u64(n) << shift) >> shift
 }
 
 RegisterName := [32]string {"zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1", "a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6"} 
 ```
+
+The final main becomes:
+
+```odin
+main :: proc() {
+	data, err := os.read_entire_file("hellope.elf", context.allocator)
+	if err != nil {panic("nope")}
+
+	header := Header {
+		Entry = read(data, i32(ELF_HEADER_OFFSET.ENTRY), u64),
+		Phoff = read(data, i32(ELF_HEADER_OFFSET.PHOFF), u64),
+		Phnum = read(data, i32(ELF_HEADER_OFFSET.PHNUM), u16),
+	}
+	ram := make([]byte, RAM_SIZE)
+	load_ram(header, data, ram)
+
+	cpu := Cpu {
+		pc = header.Entry,
+	}
+	for {
+		idx := cpu.pc - RAM_OFFSET
+		ins := read(ram, i32(idx), u32)
+		dec := decode(ins, &cpu)
+		fmt.printfln( "0x%08x:  %08x  %s %s,%d  # 0x%08x", cpu.pc, ins, dec.mnemonic, dec.register, dec.imm, dec.address)
+		cpu.pc += 4
+	}
+}
+```
+
+```console
+$ odin run .
+0x80000000:  00011117  auipc sp,17  # 0x80011000
+panic: unimplemented instruction: e8010113
+```
+
+`auipc` now works, but `addi` and dozens more need to be implemented before "Hellope!" shows up... all to be continued in part two. 
+
+Have I just written the first "Hello, World" tutorial that fails to print "Hello, World"?
