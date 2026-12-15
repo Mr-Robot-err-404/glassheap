@@ -1,12 +1,12 @@
 # Why the hell am I building a CPU emulator?
 
-Two months ago, I stumbled across this article on [The Green Tea Garbage Collector](https://go.dev/blog/greenteagc): a wonderful deep dive into Go's performant approach to garbage collection. The author kindly included visuals that compared two different approaches in navigating the machine's memory. I was captivated by the idea of what it meant to open the black box of memory: how would I build my own garbage collector and visualise it? What do memory leaks actually look like in real-time?
+Two months ago, I stumbled across this article on [The Green Tea Garbage Collector](https://go.dev/blog/greenteagc): a wonderful deep dive into Go's performant approach to garbage collection. The author kindly included visuals that compared two different approaches in navigating the machine's memory. I was captivated by the idea of opening the black box of memory: how would I build my own garbage collector and visualise it? What do memory leaks actually look like in real-time?
 
 To transform this black box into a glass box, I realised that it wasn't completely absurd to just OWN the machine that executes the program: controlling the machine meant emulating the CPU and memory. Had I chosen arm64 or worse, the x86_64 architecture, I would be in for a very long journey. But I soon discovered a more recent architecture known as RISC-V, created in 2010. Not only does it avoid decades of legacy baggage, it also has a consistent encoding format and a minimal instruction set (about 40 instructions are enough to run a small compiled program). The journey of building a RISC-V emulator had begun.
 
 ## The starting point: a compiled ELF executable
 
-What I had always taken for granted until this point as a programmer was the ability to simply execute a compiled program. But from this point on, I am on my own. 
+What I had always taken for granted up until this point as a programmer was the ability to simply execute a compiled program. But going forward from here, I am on my own. 
 
 My source of truth for my emulator output is QEMU: it can already emulate many CPU architectures for real world usage, including RISC-V. So why not just use QEMU instead of building my own? QEMU is yet another black box: I can see its output, but have no control over the internal system. The goal of this project is to gain deeper understanding: I would emerge none the wiser with only QEMU.
 
@@ -43,7 +43,7 @@ power_off :: proc "c" () {
 	intrinsics.volatile_store(cast(^u32)SYSCON, POWEROFF)
 }
 ```
-Odin programmers will already notice that this looks nothing like typical Odin code. The reason is that my emulator program can't handle syscalls yet, so there's no operating system for the guest program to call on: everything is bare metal for now. Every procedure is marked as "c" to avoid Odin's context system, and I don't even have the luxury of printing to stdout: that also needs an operating system. And so I have to make do with the primitive UART address for getting characters on the screen.
+Odin programmers will already notice that this looks nothing like typical Odin code. The reason is that my emulator program can't handle syscalls yet, so there's no operating system for the guest program to call on: everything is bare metal for now. Every procedure is marked as "c" to avoid Odin's context system, and I don't even have the luxury of printing to stdout: that also needs an operating system. I have to make do with the primitive UART address for getting characters on the screen.
 
 ```
 @(export) :: keeps kmain visible to the linker.
@@ -177,7 +177,7 @@ read :: proc(source: []byte, offset: i32, $T: typeid) -> T {
 
 `read` is a helper that interprets bytes as an unsigned integer, usually in the range u16 -> u64. Since ELF uses little-endian for storing bytes, this works fine.
 
-Once the file header has been read, I can now iterate through the program headers. The only header type we care about is TYPE_PT_LOAD, which describes a data chunk to be loaded into RAM.
+Once the file header has been read, I can now iterate through the program headers. The only header type we care about is `TYPE_PT_LOAD`, which describes a data chunk to be loaded into RAM.
 
 ```odin
 RAM_OFFSET :: 0x80000000
@@ -241,4 +241,8 @@ main :: proc() {
 
 That's it! We're already done with the ELF file, and can move on to implementing the core machine loop.
 
+### Fetch, Decode, Execute, Repeat
 
+```odin
+
+```
