@@ -2,7 +2,7 @@
 
 Two months ago, I stumbled across this article on [The Green Tea Garbage Collector](https://go.dev/blog/greenteagc): a wonderful deep dive into Go's performant approach to garbage collection. The author kindly included visuals that compared two different approaches in navigating the machine's memory. I was captivated by the idea of opening the black box of memory: how would I build my own garbage collector and visualise it? What do memory leaks actually look like in real-time?
 
-To transform this black box into a glass box, I realised that it wasn't completely absurd to just OWN the machine that executes the program: controlling the machine meant emulating the CPU and memory. Had I chosen arm64 or worse, the x86_64 architecture, I would be in for a very long journey. But I soon discovered a more recent architecture known as RISC-V, created in 2010. Not only does it avoid decades of legacy baggage, it also has a consistent encoding format and a minimal instruction set (about 40 instructions are enough to run a small compiled program). The journey of building a RISC-V emulator had begun.
+To transform this black box into a glass box, I realised that it wasn't completely absurd to just OWN the machine that executes the program: controlling the machine meant emulating the CPU and memory. Had I chosen arm64 or worse, the x86_64 architecture, I would be in for a very long journey. But I soon discovered a more recent architecture known as RISC-V, created in 2010. Not only does it avoid decades of legacy baggage, it also has a consistent encoding format and a minimal instruction set. This was the obvious choice for a hand-rolled emulator. 
 
 ## The starting point: a compiled ELF executable
 
@@ -276,10 +276,12 @@ The goal is to take the first 32-bit instruction, `0x00011117`, and from the bit
 
 ### Instruction attributes and formats
 
-- OPCODE :: the first value to extract which defines the instruction or its wider category. Always the lowest 7 bits.
-- Format :: derived from the OPCODE, this defines how the bits are laid out as one of 6 types: R, I, S, B, U, J.
-- Fields :: extract `rd`, `rs1`, `funct3`, `funct7` and `imm` from the format (if applicable), used to execute the instruction's rule.
-- FUNCT3 :: often used to narrow down the exact instruction if the OPCODE is a category.
+```
+OPCODE :: the first value to extract which defines the instruction or its wider category. Always the lowest 7 bits.
+Format :: derived from the OPCODE, this defines how the bits are laid out as one of 6 types: R, I, S, B, U, J.
+Fields :: extract `rd`, `rs1`, `funct3`, `funct7` and `imm` from the format (if applicable), used to execute the instruction's rule.
+FUNCT3 :: often used to narrow down the exact instruction if the OPCODE is a category.
+```
 
 In the case of `auipc`, the opcode maps directly to the instruction, rather than a category. 
 The format is of Type-U, which the spec defines as follows: 
@@ -295,9 +297,11 @@ add upper immediate to pc
 x[rd] = pc + sext(immediate[31:12] << 12)
 ```
 
-- `x`    :: our machine's `[32]u64` registers.
-- `rd`   :: index to one of our machine's registers.
-- `sext` :: the spec likes to mention this A LOT... It means `sign extend` ya filthy animal.
+```
+x    :: our machine's [32]u64 registers.
+rd   :: index to one of our machine's registers.
+sext :: the spec likes to mention this A LOT... It means "sign extend" ya filthy animal.
+```
 
 ```odin
 import "core:fmt"
