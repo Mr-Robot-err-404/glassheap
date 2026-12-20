@@ -12,10 +12,9 @@ case "$1" in
     mkdir -p "build/$GUEST"
     llvm-mc -triple=riscv64 -mattr=+m,+f,+d -filetype=obj boot.s -o build/boot.o
 
-    odin build guest/$GUEST/$GUEST.odin -file -target:freestanding_riscv64 -build-mode:obj -no-crt -no-entry-point -default-to-nil-allocator -out:build/$GUEST/main
+    odin build guest/$GUEST/$GUEST.odin -file -target:freestanding_riscv64 -build-mode:obj -no-crt -no-entry-point -default-to-nil-allocator -out:build/$GUEST/main -use-single-module
 
-    ld.lld -T link.ld build/$GUEST/main-*.o build/boot.o -o build/$GUEST/glassheap.elf --defsym __tls_get_addr=0x80000000 
-    rm -f "$OUT"/main-*.o ;;
+    ld.lld -T link.ld build/$GUEST/main.o build/boot.o -o build/$GUEST/glassheap.elf --defsym __tls_get_addr=0x80000000 ;;
 
   run) odin run . -- cpu "$ELF" 2>&1 >/dev/null  ;;
 
