@@ -8,4 +8,4 @@ My goal is to open the mysterious black box of memory and transform it into a gl
 
 ### Devlog
 
-- [#1 :: Why the hell am I building a CPU emulator?](devlog/opening.md)
+1. [Why the hell am I building a CPU emulator?](https://doctorschultz.dev/writing/glassheap_is_born)
